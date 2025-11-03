@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: liss4-postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: change_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d change_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  geoserver:
+    image: kartoza/geoserver:2.24.0
+    container_name: liss4-geoserver
+    environment:
+      - GEOSERVER_ADMIN_USER=admin
+      - GEOSERVER_ADMIN_PASSWORD=admin
+      - STABLE_EXTENSIONS=
+      - COMMUNITY_EXTENSIONS=
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - geoserver_data:/opt/geoserver/data_dir
+
+  springboot:
+    build:
+      context: ./backend-spring
+      dockerfile: Dockerfile
+    container_name: liss4-springboot
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - SPRING_PROFILES_ACTIVE=default
+
+  fastapi:
+    build:
+      context: ./ml-service
+      dockerfile: Dockerfile
+    container_name: liss4-fastapi
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: liss4-frontend
+    depends_on:
+      - springboot
+      - fastapi
+
+  nginx:
+    image: nginx:alpine
+    container_name: liss4-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./infrastructure/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - springboot
+      - fastapi
+
+volumes:
+  postgres_data:
+  geoserver_data:
