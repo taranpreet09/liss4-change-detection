@@ -46,6 +46,25 @@ services:
         condition: service_healthy
     environment:
       - SPRING_PROFILES_ACTIVE=default
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/change_db
+      - SPRING_DATASOURCE_USERNAME=admin
+      - SPRING_DATASOURCE_PASSWORD=admin
+      - SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.PostgreSQLDialect
+      - STORAGE_TYPE=local
+      - STORAGE_BASE_PATH=/data/liss4
+      - MONITOR_INTERVAL_CRON=0 0 */6 * * *
+      - CHANGE_ALERT_THRESHOLD=2.0
+      # Optional mail config for alerts (set your values or leave empty)
+      - SPRING_MAIL_HOST=
+      - SPRING_MAIL_PORT=587
+      - SPRING_MAIL_USERNAME=
+      - SPRING_MAIL_PASSWORD=
+      - SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true
+      - SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true
+      - ALERT_TO_EMAIL=
+    volumes:
+      - liss4_data:/data/liss4
+      - processed_data:/data/processed
 
   fastapi:
     build:
@@ -56,6 +75,11 @@ services:
       - "8000:8000"
     environment:
       - PYTHONUNBUFFERED=1
+      - DATA_BASE_PATH=/data/liss4
+      - PROCESSED_BASE_PATH=/data/processed
+    volumes:
+      - liss4_data:/data/liss4
+      - processed_data:/data/processed
 
   frontend:
     build:
@@ -78,6 +102,21 @@ services:
       - springboot
       - fastapi
 
+  # Optional MinIO for object storage
+  # minio:
+  #   image: minio/minio
+  #   container_name: liss4-minio
+  #   command: server /data
+  #   ports:
+  #     - "9000:9000"
+  #   environment:
+  #     - MINIO_ROOT_USER=minio
+  #     - MINIO_ROOT_PASSWORD=minio123
+  #   volumes:
+  #     - ./data/minio:/data
+
 volumes:
   postgres_data:
   geoserver_data:
+  liss4_data:
+  processed_data:

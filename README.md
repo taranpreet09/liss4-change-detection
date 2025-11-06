@@ -257,6 +257,70 @@ lsof -i :80,8080,8000,5432,8081
 4. **GeoServer**: The GeoServer container is configured to connect to PostGIS but no datastores or layers are configured yet (Step 2).
 5. **React Dev Mode**: The frontend is built for production and served via nginx. For development mode with hot reload, see Development section below.
 
+## 📘 Step 2: AOI Management + PostGIS Integration
+
+## 🛰️ Step 3: Imagery Ingestion & Storage
+
+## 🌿 Step 4: Preprocessing & NDVI/NDBI Change Detection
+
+- ML endpoint: POST http://localhost/ml/process/ndvi (JSON: aoi_id, before_path, after_path, aoi_polygon)
+- Spring endpoint: POST http://localhost/api/process/change (JSON: aoiId, beforeImageId, afterImageId)
+- Outputs saved to /data/processed/{aoi_id}/ and recorded in change_event.
+
+Verify:
+```bash
+curl -H "Content-Type: application/json" -d '{"aoiId":1,"beforeImageId":1,"afterImageId":1}' http://localhost/api/process/change
+```
+DB:
+```bash
+docker exec -it liss4-postgres psql -U admin -d change_db -c "\d change_event"
+```
+
+- Shared volume: `/data/liss4` mounted to Spring and FastAPI.
+- FastAPI endpoint: `POST http://localhost/ml/ingest` (form-data: aoiId, capture_date, file)
+- Register image: `POST http://localhost/api/image` with JSON `{ aoiId, captureDate, filePath, source, cloudCover?, bbox? }`.
+- List images: `GET http://localhost/api/image?aoiId={id}`
+
+Test via curl (upload):
+```bash
+curl -X POST -F "aoiId=1" -F "capture_date=2025-10-01" -F "file=@sample_liss4.tif" http://localhost/ml/ingest
+```
+Register in DB:
+```bash
+curl -H "Content-Type: application/json" -d '{"aoiId":1,"captureDate":"2025-10-01","filePath":"/data/liss4/1/2025-10-01.tif","source":"LISS-4"}' http://localhost/api/image
+```
+DB check:
+```bash
+docker exec -it liss4-postgres psql -U admin -d change_db -c "select id,aoi_id,capture_date,file_path from satellite_image;"
+```
+Frontend: use the Imagery Upload section on http://localhost/.
+
+Endpoints (via Nginx):
+- Create AOI: POST http://localhost/api/aoi
+- List AOIs: GET http://localhost/api/aoi
+- Get AOI: GET http://localhost/api/aoi/{id}
+- Delete AOI: DELETE http://localhost/api/aoi/{id}
+
+Sample create request:
+```bash
+curl -X POST http://localhost/api/aoi \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Test AOI","description":"Demo polygon","geometry":{"type":"Polygon","coordinates":[[[77.0,28.6],[77.1,28.6],[77.1,28.7],[77.0,28.7],[77.0,28.6]]]}}'
+```
+Expected response contains id:
+```json
+{"status":"success","data":{"id":1, "name":"Test AOI"},"message":""}
+```
+
+Database check:
+```bash
+docker exec -it liss4-postgres psql -U admin -d change_db -c "\\d aoi"
+docker exec -it liss4-postgres psql -U admin -d change_db -c "select id, name, ST_AsText(geometry) from aoi;"
+```
+
+Frontend:
+- Open http://localhost/ and use the AOI form to create and list AOIs.
+
 ## 🔄 Next Steps (Future Iterations)
 
 - Configure GeoServer datastores and layers
